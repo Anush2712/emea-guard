@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 
 from .config import get_settings
 from .database import Base, SessionLocal, engine
-from .routers import accounts, core, governance, reports
+from .routers import accounts, core, governance, reports, techgov
 
 log = logging.getLogger("emea_guard")
 
@@ -46,7 +46,8 @@ app = FastAPI(
     title="EMEA Guard API",
     version="1.0.0",
     description=(
-        "Enterprise Data Governance & Regulatory Control Management Platform.\n\n"
+        "Enterprise Data Governance & Regulatory Control Management Platform, with a Technology Governance module "
+        "(legal-entity technology forums, KPIs, strategy and portfolio, DORA operational resilience, audit issues and record checks).\n\n"
         "Create an account with **POST /api/auth/register** (the first account becomes admin), then sign in "
         "with **POST /api/auth/login** or the Authorize button. Passwords are stored as bcrypt hashes; "
         "password resets use single-use emailed tokens.\n\n"
@@ -56,7 +57,7 @@ app = FastAPI(
 )
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
                    allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
-for r in (accounts.router, core.router, governance.router, reports.router):
+for r in (accounts.router, core.router, governance.router, reports.router, techgov.router):
     app.include_router(r, prefix="/api")
 
 

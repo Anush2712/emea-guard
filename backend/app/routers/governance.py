@@ -18,7 +18,10 @@ from ..models import (
     DataAsset,
     DataLocalisationRecord,
     Employee,
+    ForumMember,
+    GovernanceAction,
     GovernanceControl,
+    GovernanceForum,
     GovernanceRule,
     Policy,
     PolicyVersion,
@@ -356,13 +359,17 @@ def list_stakeholders(db: Session = Depends(get_db), _=Auth):
     gaps = db.execute(select(ComplianceGap).where(ComplianceGap.status.in_(("Open", "In Remediation")))).scalars().all()
     tasks = db.execute(select(RemediationTask).where(RemediationTask.status != "Completed")).scalars().all()
     assets = db.execute(select(DataAsset.owner_id)).all()
+    tg_actions = db.execute(select(GovernanceAction.owner_id).where(GovernanceAction.status != "Closed")).all()
+    roles = db.execute(select(ForumMember.stakeholder_id, GovernanceForum.code).join(GovernanceForum, ForumMember.forum_id == GovernanceForum.id)).all()
     out = []
     for s in db.execute(select(Stakeholder).options(selectinload(Stakeholder.jurisdiction)).order_by(Stakeholder.function, Stakeholder.name)).scalars():
         mine = [g for g in gaps if g.owner_id == s.id]
         out.append(S.stakeholder(s) | {
             "open_gaps": len(mine), "critical_high": sum(1 for g in mine if g.severity in ("Critical", "High")),
             "overdue": sum(1 for g in mine if g.due_date < today), "open_tasks": sum(1 for t in tasks if t.owner_id == s.id),
-            "assets_owned": sum(1 for (o,) in assets if o == s.id)})
+            "assets_owned": sum(1 for (o,) in assets if o == s.id),
+            "open_actions": sum(1 for (o,) in tg_actions if o == s.id),
+            "forums": sorted(code for sid, code in roles if sid == s.id)})
     return out
 
 

@@ -14,7 +14,7 @@ import os
 import random
 import sys
 import tempfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 tmp = tempfile.mkdtemp()
@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.database import SessionLocal  # noqa: E402
 from app.engine.access import ApprovalCtx, RequestCtx, evaluate  # noqa: E402
+from app.engine.dora import IncidentFacts, classify, deadlines  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import DataAsset, Employee  # noqa: E402
 from app.seed.generate import ALL_PURPOSES, SEED_TODAY  # noqa: E402
@@ -42,7 +43,35 @@ ENDPOINTS = {
     "remediation-tasks": "/api/remediation-tasks", "risk-latest": "/api/risk/jurisdictions", "risk-history": "/api/risk/history",
     "policies": "/api/policies", "stakeholders": "/api/stakeholders", "projects": "/api/projects",
     "audit": "/api/audit?limit=5000", "audit-verify": "/api/audit/verify",
+    # technology governance
+    "tech-summary": "/api/tech/summary", "tech-entities": "/api/tech/entities", "tech-forums": "/api/tech/forums",
+    "tech-meetings": "/api/tech/meetings", "tech-actions": "/api/tech/actions", "tech-kpis": "/api/tech/kpis",
+    "tech-strategy": "/api/tech/strategy", "tech-projects": "/api/tech/projects", "tech-resilience": "/api/tech/resilience",
+    "tech-audit-issues": "/api/tech/audit-issues", "tech-record-checks": "/api/tech/record-checks",
 }
+
+
+def dora_parity_cases(n: int = 300) -> list[dict]:
+    """Random incidents classified by the Python DORA engine; the TypeScript mirror must agree (dora.parity.test.ts)."""
+    rng = random.Random(42)
+    cases = []
+    for _ in range(n):
+        f = {
+            "critical_service": rng.random() < 0.6, "clients_affected": rng.choice([0, 5000, 99999, 100000, 100001, 250000]),
+            "clients_pct": rng.choice([0, 5, 10, 10.1, 35]), "counterparts_pct": rng.choice([0, 20, 30, 30.5]),
+            "transactions_pct": rng.choice([0, 9.9, 10, 12]), "reputational": rng.random() < 0.2,
+            "duration_hours": rng.choice([0.5, 6, 24, 24.5, 40]), "downtime_hours": rng.choice([0, 1.5, 2, 2.5, 6]),
+            "member_states": rng.choice([1, 1, 2, 3]), "data_loss": rng.random() < 0.15, "malicious_access": rng.random() < 0.1,
+            "economic_impact_eur": rng.choice([0, 50000, 100000, 100001, 400000]),
+        }
+        det = datetime(2026, 3, 1, 8, 0) + timedelta(hours=rng.randint(0, 2000))
+        cls = det + timedelta(hours=rng.choice([0.5, 3, 20.5, 23, 30]))
+        c = classify(IncidentFacts(**f))
+        dl = deadlines(det, cls)
+        cases.append({"facts": f, "detected_at": det.isoformat(), "classified_at": cls.isoformat(),
+                      "expected": {"major": c.major, "gate_met": c.gate_met, "route": c.route, "criteria_met": c.criteria_met,
+                                   "deadlines": {k: v.isoformat() for k, v in dl.items()}}})
+    return cases
 
 
 def dump(path: Path, data) -> None:
@@ -98,7 +127,29 @@ def main() -> None:
         (rep / "emea-guard-risk-report.xlsx").write_bytes(client.get("/api/reports/risk-report.xlsx", headers=h).content)
         (rep / "emea-guard-gaps.csv").write_text(client.get("/api/reports/gaps.csv", headers=h).text)
         (rep / "emea-guard-executive-report.html").write_text(client.get("/api/reports/executive.html", headers=h).text)
+
+        # technology governance: every meeting's detail, pack and (when held) minutes; board papers; workbook
+        meetings = client.get("/api/tech/meetings", headers=h).json()
+        dump(api / "tech-meeting-details.json", {m["id"]: client.get(f"/api/tech/meetings/{m['id']}", headers=h).json() for m in meetings})
+        tg = rep / "tech"
+        tg.mkdir(parents=True, exist_ok=True)
+        for m in meetings:
+            r = client.get(f"/api/tech/meetings/{m['id']}/pack.html", headers=h)
+            r.raise_for_status()
+            (tg / f"pack-{m['meeting_ref']}.html").write_text(r.text)
+            if m["status"] in ("Held", "Minutes Approved"):
+                r = client.get(f"/api/tech/meetings/{m['id']}/minutes.html", headers=h)
+                r.raise_for_status()
+                (tg / f"minutes-{m['meeting_ref']}.html").write_text(r.text)
+        for g in ("SE", "IE"):
+            r = client.get(f"/api/tech/reports/board-paper.html?group={g}", headers=h)
+            r.raise_for_status()
+            (tg / f"board-technology-update-{g}.html").write_text(r.text)
+        r = client.get("/api/tech/reports/governance-workbook.xlsx", headers=h)
+        r.raise_for_status()
+        (tg / "technology-governance-workbook.xlsx").write_bytes(r.content)
     dump(api / "parity-cases.json", parity_cases())
+    dump(api / "dora-parity-cases.json", dora_parity_cases())
     dump(api / "meta.json", {"snapshot_date": SEED_TODAY.isoformat(), "note": "Static snapshot of the EMEA Guard API over synthetic data."})
     print(f"Demo snapshot written to {OUT}")
 

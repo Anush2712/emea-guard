@@ -366,7 +366,12 @@ def seed(db: Session, random_seed: int = 2712) -> dict:
 
     _simulate_task_progress(db, rng)
     db.commit()
-    return {"jurisdictions": len(jur), "requirements": len(req), "assets": len(assets), "employees": len(employees)}
+
+    # Technology governance (legal-entity forums, KPIs, portfolio, resilience, audit, record checks) runs on its own
+    # random stream, so the data governance history above is unchanged by it.
+    from .techgov import seed_tech_governance
+    tg = seed_tech_governance(db, random_seed, SEED_TODAY)
+    return {"jurisdictions": len(jur), "requirements": len(req), "assets": len(assets), "employees": len(employees), **tg}
 
 
 # ---------------------------------------------------------------- helpers
