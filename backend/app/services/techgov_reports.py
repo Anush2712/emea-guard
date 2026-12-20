@@ -68,7 +68,7 @@ ul { margin: 3pt 0 8pt 14pt; padding: 0; } li { margin: 0 0 3pt; }
 .decision { border: 1px solid #e3e7ee; border-left: 4px solid #2f5bea; padding: 5pt 8pt; margin: 0 0 6pt; break-inside: avoid; }
 .legend { font-size: 8pt; color: #4a5872; }
 footer { margin-top: 14pt; padding-top: 5pt; border-top: 1px solid #e3e7ee; font-size: 7.8pt; color: #4a5872; }
-@media screen { body { background: #eef1f6; } .doc { background: #fff; padding: 12mm 14mm; margin: 8mm auto; box-shadow: 0 2px 14px rgba(20,33,61,.12); } }
+@media screen { body { background: #eef1f6; } .doc { max-width: 210mm; background: #fff; padding: 12mm 14mm; margin: 8mm auto; box-shadow: 0 2px 14px rgba(20,33,61,.12); } }
 """
 
 

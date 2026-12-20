@@ -189,7 +189,7 @@ Open the app and choose **Create an account**. The first account on a fresh data
 cd backend
 pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --no-proxy-headers  # http://localhost:8000/docs
-pytest -q                                # <!-- TESTCOUNT --> tests
+pytest -q                                # 79 tests
 
 # frontend
 cd frontend
@@ -214,8 +214,8 @@ Other write actions in the demo (gap updates, policy drafts, rule toggles, actio
 
 ## Testing and CI
 
-- **<!-- TESTCOUNT --> backend tests:** account security (hashing, case-insensitive uniqueness, password change revoking sessions, atomic single-use reset links, identical forgot-password responses, no reset links in non-development logs, spoofed-header rate limiting, admin guard), pure engine unit tests (every rule family, severity matrix, adequacy model), API and workflow tests (auth and roles, the DE → IE scenario end to end, gap routing and deadlines, runtime rule reconfiguration, control cycle → remediation → retest → auto-close, audit tamper detection, report downloads, maker-checker, onboarding).
-- **Technology governance tests** <!-- TESTCOUNT -->: DORA classification thresholds and reporting deadlines, the record checks finding the injected defects, action log rules (evidence to close, reasons for due date changes, escalation route), the meeting workflow, KPI derivation and the generated packs, minutes, board papers and workbook.
+- **79 backend tests (52 data governance and accounts, 27 technology governance).** Data governance and accounts: account security (hashing, case-insensitive uniqueness, password change revoking sessions, atomic single-use reset links, identical forgot-password responses, no reset links in non-development logs, spoofed-header rate limiting, admin guard), pure engine unit tests (every rule family, severity matrix, adequacy model), API and workflow tests (auth and roles, the DE → IE scenario end to end, gap routing and deadlines, runtime rule reconfiguration, control cycle → remediation → retest → auto-close, audit tamper detection, report downloads, maker-checker, onboarding).
+- **Technology governance (27 tests):** DORA classification thresholds and reporting deadlines, the record checks finding the injected defects, action log rules (evidence to close, reasons for due date changes, escalation route), the meeting workflow, KPI derivation and the generated packs, minutes, board papers and workbook.
 - The suite runs on **SQLite and on PostgreSQL 16** in CI.
 - **Engine parity tests** between Python and TypeScript, for the access engine and the DORA classifier.
 - **Docker smoke test**: CI builds the compose stack, waits for health checks and calls the API through nginx.
