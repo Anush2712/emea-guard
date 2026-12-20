@@ -75,12 +75,12 @@ export function thresholdsMet(f: IncidentFactsIn): [string[], string[]] {
 
 export function classify(f: IncidentFactsIn): Classification {
   const [met, why] = thresholdsMet(f);
+  if (f.malicious_access) // Art. 6(c) meets the gate and Art. 8(1)(a) makes it major
+    return { major: true, gate_met: true, route: "malicious access", criteria_met: ["malicious_access", ...met],
+      reasons: ["A successful, malicious and unauthorised access occurred that may result in data losses; it counts as affecting critical services.", ...why] };
   if (!f.critical_service)
     return { major: false, gate_met: false, route: "critical services not affected", criteria_met: met,
       reasons: ["Critical services were not affected, so the incident cannot be major.", ...why] };
-  if (f.malicious_access)
-    return { major: true, gate_met: true, route: "malicious access", criteria_met: ["malicious_access", ...met],
-      reasons: ["Critical services affected and a successful, malicious, unauthorised access occurred that may result in data losses.", ...why] };
   if (met.length >= 2)
     return { major: true, gate_met: true, route: "two or more thresholds", criteria_met: met,
       reasons: [`Critical services affected and ${met.length} materiality thresholds met.`, ...why] };

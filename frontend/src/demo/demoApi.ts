@@ -199,8 +199,10 @@ async function patchAction(id: number, body: any, user: string): Promise<GovActi
   }
   if (body.due_date && body.due_date !== a.due_date) {
     if (!reason) throw new DemoError(422, "A reason is required to change a due date");
+    if (String(body.due_date) < at.slice(0, 10)) throw new DemoError(422, "A new due date cannot be in the past");
     hist.push({ date: at, change: "due_date", from: a.due_date, to: body.due_date, by: user, reason });
-    if (a.original_due_date === null) a.original_due_date = body.due_date; else a.extension_count += 1;
+    if (a.original_due_date === null) a.original_due_date = body.due_date;
+    else if (a.due_date === null || String(body.due_date) > a.due_date) a.extension_count += 1;
     a.due_date = body.due_date;
   }
   if (body.rebaseline) {
@@ -208,6 +210,8 @@ async function patchAction(id: number, body: any, user: string): Promise<GovActi
     hist.push({ date: at, change: "rebaseline", by: user, reason });
   }
   if (body.escalate) {
+    if (a.status === "Closed") throw new DemoError(422, "A closed action cannot be escalated");
+    if (a.escalated_at) throw new DemoError(422, "The action has already been escalated");
     const code = await escalationCode(a);
     a.escalated_to = code;
     a.escalated_at = at;
@@ -215,17 +219,19 @@ async function patchAction(id: number, body: any, user: string): Promise<GovActi
   }
   if (body.status && body.status !== a.status) {
     if (body.status === "Closed") {
-      const evidence = String(body.closure_evidence ?? a.closure_evidence ?? "").trim();
+      const evidence = String(body.closure_evidence !== undefined ? body.closure_evidence : (a.closure_evidence ?? "")).trim();
       if (!evidence) throw new DemoError(422, "Closure evidence is required to close an action");
       a.closure_evidence = evidence;
       a.closed_at = at;
     } else if (a.status === "Closed") {
       if (!reason) throw new DemoError(422, "A reason is required to reopen a closed action");
       a.closed_at = null;
+      if (a.closure_evidence) hist.push({ date: at, change: "evidence", by: user, reason: `Evidence withdrawn on reopening: ${a.closure_evidence}` });
+      a.closure_evidence = null;
     }
     hist.push({ date: at, change: "status", from: a.status, to: body.status, by: user, reason });
     a.status = body.status;
-  } else if (body.closure_evidence) {
+  } else if (String(body.closure_evidence ?? "").trim()) {
     a.closure_evidence = String(body.closure_evidence).trim();
     hist.push({ date: at, change: "evidence", by: user, reason: reason || "Closure evidence added" });
   }
@@ -279,7 +285,7 @@ async function meetingStep(id: number, step: string, user: string): Promise<Meet
     d.pack_version = !d.pack_issued_at ? "v1.0" : `v1.${Number((d.pack_version ?? "v1.0").split(".").at(-1)) + 1}`;
     d.pack_issued_at = at;
     d.status = "Pack Issued";
-    d.pack_late_days = 0;
+    d.pack_late_days = businessDaysLate(d.pack_due_date, at);
   } else if (step === "circulate-minutes") {
     if (d.status !== "Held") throw new DemoError(409, "Minutes can only be circulated for a held meeting awaiting approval");
     d.minutes_circulated_at = at;
@@ -333,6 +339,19 @@ async function techWrite(method: string, path: string, body: any, user: string):
       follow_ups_created: 0, pass_rate: last.pass_rate, demo: true };
   }
   return undefined;
+}
+
+function businessDaysLate(due: string, issued: string): number {
+  // business days from the due date to the issue date (weekends excluded), 0 when on time
+  let d = new Date(due.slice(0, 10) + "T00:00:00Z");
+  const end = new Date(issued.slice(0, 10) + "T00:00:00Z");
+  let n = 0;
+  while (d < end) {
+    d = new Date(d.getTime() + 86400000);
+    const wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6) n++;
+  }
+  return n;
 }
 
 export async function demoRequest<T>(method: string, rawPath: string, body: any, session: { role: string; username: string } | null): Promise<T> {

@@ -2,7 +2,7 @@
 the project portfolio, operational resilience (DORA), audit issues, record checks and reports."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -432,8 +432,12 @@ class ActionPatch(BaseModel):
 def create_action(body: ActionIn, db: Session = Depends(get_db), user=Depends(can_write)):
     if not db.get(Stakeholder, body.owner_id):
         raise HTTPException(422, "Unknown owner")
-    if body.meeting_id and not db.get(ForumMeeting, body.meeting_id):
-        raise HTTPException(422, "Unknown meeting")
+    if body.meeting_id:
+        m = db.get(ForumMeeting, body.meeting_id)
+        if not m:
+            raise HTTPException(422, "Unknown meeting")
+        if db.get(GovernanceForum, m.forum_id).governance_group != body.governance_group:
+            raise HTTPException(422, "The meeting belongs to the other governance group")
     today = _today(db)
     a = GovernanceAction(action_ref=T.next_action_ref(db, today.year), source=body.source, governance_group=body.governance_group,
                          title=body.title, description=body.description, owner_id=body.owner_id, priority=body.priority, raised_at=today,
@@ -564,7 +568,7 @@ def classify_incident(body: IncidentIn, _=Auth):
     c = dora.classify(facts)
     deadlines = None
     if c.major:
-        det = body.detected_at or datetime.utcnow().replace(microsecond=0)
+        det = body.detected_at or datetime.now(timezone.utc).replace(tzinfo=None).replace(microsecond=0)
         cls = body.classified_at or det
         deadlines = {k: iso(v) for k, v in dora.deadlines(det, cls).items()}
     return {"major": c.major, "gate_met": c.gate_met, "route": c.route, "criteria_met": c.criteria_met,
@@ -619,7 +623,7 @@ def run_checks(body: RunIn, db: Session = Depends(get_db), user=Depends(can_writ
     if as_of > date.today() + timedelta(days=1):
         raise HTTPException(422, "as_of cannot be in the future")
     db.execute(RecordCheckResult.__table__.delete().where(RecordCheckResult.as_of == as_of))
-    res = T.run_record_checks(db, AuditTrail(db), as_of=as_of, actor=user.username, now=datetime.utcnow())
+    res = T.run_record_checks(db, AuditTrail(db), as_of=as_of, actor=user.username, now=datetime.now(timezone.utc).replace(tzinfo=None))
     db.commit()
     pop = sum(r.population for r in res)
     exc = sum(r.exceptions for r in res)
@@ -644,7 +648,7 @@ def meeting_minutes(meeting_id: int, db: Session = Depends(get_db), _=Auth):
     m = db.get(ForumMeeting, meeting_id)
     if not m:
         raise HTTPException(404, "Unknown meeting")
-    if m.meeting_date > T.reporting_date(db) and m.status in ("Scheduled", "Pack Issued"):
+    if m.status in ("Scheduled", "Pack Issued"):
         raise HTTPException(409, "The meeting has not been held yet")
     return HTMLResponse(rep.minutes_html(db, meeting_id),
                         headers={"Content-Disposition": f'attachment; filename="minutes-{m.meeting_ref}.html"'})

@@ -49,9 +49,15 @@ def test_metrics_include_technology_governance(client):
 
 # ------------------------------------------------------------------ DORA engine
 def test_dora_gate_not_met_is_never_major():
-    c = dora.classify(F(critical_service=False, clients_pct=50, member_states=3, economic_impact_eur=1e6, malicious_access=True))
+    c = dora.classify(F(critical_service=False, clients_pct=50, member_states=3, economic_impact_eur=1e6))
     assert not c.major and not c.gate_met and c.route == "critical services not affected"
     assert {"clients", "geographic", "economic"} <= set(c.criteria_met)
+
+
+def test_dora_malicious_access_meets_the_gate_on_its_own():
+    # Delegated Regulation 2024/1772 Art. 6(c): a successful malicious unauthorised access counts as affecting critical services
+    c = dora.classify(F(critical_service=False, malicious_access=True, data_loss=True))
+    assert c.major and c.gate_met and c.route == "malicious access"
 
 
 def test_dora_malicious_access_is_major_on_its_own():

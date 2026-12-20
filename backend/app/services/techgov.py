@@ -489,7 +489,7 @@ def kpi_deadline(period: str) -> date:
 
 def _kpi_periods(as_of: date) -> list[str]:
     last = last_complete_period(as_of)
-    if (as_of - period_end(last)).days < 10:  # submissions are due 10 days after month end
+    if (as_of - period_end(last)).days < 10:  # allow 10 days after month end for the 4-business-day deadline
         last = prev_period(last)
     return [prev_period(last, 2), prev_period(last, 1), last]
 
@@ -818,11 +818,13 @@ def update_action(db: Session, audit: AuditTrail, a: GovernanceAction, *, change
         if not reason:
             raise ActionError("A reason is required to change a due date")
         new = changes["due_date"]
+        if new < today:
+            raise ActionError("A new due date cannot be in the past")
         hist.append({"date": stamp, "change": "due_date", "from": a.due_date.isoformat() if a.due_date else None, "to": new.isoformat(),
                      "by": actor, "reason": reason})
         if a.original_due_date is None:
             a.original_due_date = new
-        else:
+        elif a.due_date is None or new > a.due_date:
             a.extension_count += 1
         a.due_date = new
     if changes.get("rebaseline"):
@@ -830,6 +832,10 @@ def update_action(db: Session, audit: AuditTrail, a: GovernanceAction, *, change
             raise ActionError("Record the forum decision that approved the re-baseline")
         hist.append({"date": stamp, "change": "rebaseline", "by": actor, "reason": reason})
     if changes.get("escalate"):
+        if a.status == "Closed":
+            raise ActionError("A closed action cannot be escalated")
+        if a.escalated_at:
+            raise ActionError("The action has already been escalated")
         f = escalation_forum(db, a)
         if f is None:
             raise ActionError("No forum to escalate to")
@@ -837,18 +843,23 @@ def update_action(db: Session, audit: AuditTrail, a: GovernanceAction, *, change
         hist.append({"date": stamp, "change": "escalated", "to": f.code, "by": actor, "reason": reason or "Overdue action escalated"})
     if changes.get("status") and changes["status"] != a.status:
         new = changes["status"]
+        prior_evidence = None
         if new == "Closed":
-            evidence = (changes.get("closure_evidence") or a.closure_evidence or "").strip()
+            given = changes.get("closure_evidence") if "closure_evidence" in changes else a.closure_evidence
+            evidence = (given or "").strip()
             if not evidence:
                 raise ActionError("Closure evidence is required to close an action")
             a.closure_evidence, a.closed_at = evidence, today
         elif a.status == "Closed":
             if not reason:
                 raise ActionError("A reason is required to reopen a closed action")
-            a.closed_at = None
-        hist.append({"date": stamp, "change": "status", "from": a.status, "to": new, "by": actor, "reason": reason})
+            prior_evidence, a.closure_evidence, a.closed_at = a.closure_evidence, None, None  # the history keeps it
+        entry = {"date": stamp, "change": "status", "from": a.status, "to": new, "by": actor, "reason": reason}
+        if prior_evidence:
+            entry["evidence"] = prior_evidence
+        hist.append(entry)
         a.status = new
-    elif changes.get("closure_evidence"):
+    elif (changes.get("closure_evidence") or "").strip():
         a.closure_evidence = changes["closure_evidence"].strip()
         hist.append({"date": stamp, "change": "evidence", "by": actor, "reason": reason or "Closure evidence added"})
     a.history = hist

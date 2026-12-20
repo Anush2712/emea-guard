@@ -746,7 +746,7 @@ class _Gen:
         snap = T.load_snapshot(self.db)
         missing = {("TK-07", "IE", "2026-08")}
         very_late = {("TK-03", "SE", "2026-03"): 25, ("TK-16", "IE", "2026-05"): 18}
-        mismatch = {("TK-09", "SE", "2026-03"): -1, ("TK-10", "IE", "2026-06"): 2, ("TK-08", "SE", "2026-08"): 10, ("TK-14", "IE", "2026-10"): -2.2}
+        mismatch = {("TK-10", "IE", "2026-06"): 2, ("TK-08", "SE", "2026-08"): 10, ("TK-14", "IE", "2026-10"): -2.2}
         compiler = {"SE": "Lea Wagner", "IE": "Aisling Murphy"}
         for per in T.periods_between(f"{YEAR}-01", LAST_REPORTED_PERIOD):
             k = int(per[5:])

@@ -4,7 +4,9 @@ Pure functions, no database. Mirrored in TypeScript for the static demo (fronten
 and parity-tested in CI, like the access engine.
 
 Classification: Commission Delegated Regulation (EU) 2024/1772, Articles 8 and 9.
-* Gate: the incident affected critical services. Without it the incident is not major.
+* Gate: the incident affected critical services (Art. 6). A successful, malicious and unauthorised access to
+  network and information systems counts as affecting critical services on its own (Art. 6(c)).
+  Without the gate the incident is not major.
 * If the gate is met, the incident is major when a successful, malicious and unauthorised access to
   network and information systems occurred that may result in data losses (Art. 9(5)(b)), or when
   the materiality thresholds of two or more other criteria are met.
@@ -29,8 +31,9 @@ or the intermediate report.
   intermediate within 72 hours of the initial notification
   final        within one month of the (latest) intermediate report
 
-Simplifications: one reputational flag stands for the four reputational indicators; thresholds on
-recurring incidents and on significant cyber threats are not modelled; not legal advice.
+Simplifications: one reputational flag stands for the four reputational indicators; "critical services"
+is one flag (services needing authorisation, Art. 6(b), are not modelled separately); relevant clients or
+counterparts (Art. 9(1)(f)), recurring incidents and significant cyber threats are not modelled; not legal advice.
 """
 from __future__ import annotations
 
@@ -124,13 +127,13 @@ def thresholds_met(f: IncidentFacts) -> tuple[list[str], list[str]]:
 
 def classify(f: IncidentFacts) -> Classification:
     met, why = thresholds_met(f)
+    if f.malicious_access:  # Art. 6(c) meets the gate and Art. 8(1)(a) makes it major
+        return Classification(True, True, "malicious access", ["malicious_access", *met],
+                              ["A successful, malicious and unauthorised access occurred that may result in data losses; "
+                               "it counts as affecting critical services."] + why)
     if not f.critical_service:
         return Classification(False, False, "critical services not affected", met,
                               ["Critical services were not affected, so the incident cannot be major."] + why)
-    if f.malicious_access:
-        return Classification(True, True, "malicious access", ["malicious_access", *met],
-                              ["Critical services affected and a successful, malicious, unauthorised access occurred "
-                               "that may result in data losses."] + why)
     if len(met) >= 2:
         return Classification(True, True, "two or more thresholds", met,
                               [f"Critical services affected and {len(met)} materiality thresholds met."] + why)
