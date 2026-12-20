@@ -16,10 +16,26 @@ import Localisation from "./pages/Localisation";
 import Policies from "./pages/Policies";
 import Risk from "./pages/Risk";
 import Stakeholders from "./pages/Stakeholders";
+import TechActions from "./pages/TechActions";
+import TechAuditIssues from "./pages/TechAuditIssues";
+import TechForums from "./pages/TechForums";
+import TechOverview from "./pages/TechOverview";
+import TechPortfolio from "./pages/TechPortfolio";
+import TechRecordChecks from "./pages/TechRecordChecks";
+import TechResilience from "./pages/TechResilience";
 
 const I = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 export const NAV: { group: string; items: [string, string, ReactNode][] }[] = [
   { group: "Overview", items: [["/", "Governance dashboard", I("M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z")]] },
+  { group: "Technology governance", items: [
+    ["/tech", "Technology governance", I("M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5")],
+    ["/tech/forums", "Forums and meetings", I("M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z")],
+    ["/tech/actions", "Action log", I("M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01")],
+    ["/tech/portfolio", "Strategy and portfolio", I("M12 2a10 10 0 1 0 10 10M12 6a6 6 0 1 0 6 6M12 10a2 2 0 1 0 2 2")],
+    ["/tech/resilience", "Operational resilience", I("M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z")],
+    ["/tech/audit-issues", "Audit and regulatory issues", I("M9 2h6v4H9zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 13l2 2 4-4")],
+    ["/tech/record-checks", "Record checks", I("M3 12h4l3 8 4-16 3 8h4")],
+  ] },
   { group: "Controls", items: [
     ["/access", "Access control", I("M12 11V7a4 4 0 0 1 8 0M5 11h14v10H5z")],
     ["/localisation", "Data localisation", I("M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z")],
@@ -83,7 +99,7 @@ function Shell({ session, children }: { session: Session; children: ReactNode })
             {NAV.map((g) => (
               <div key={g.group} className="nav-group">
                 <div>{g.group}</div>
-                {g.items.map(([to, label, icon]) => <NavLink key={to} to={to} end={to === "/"}>{icon}{label}</NavLink>)}
+                {g.items.map(([to, label, icon]) => <NavLink key={to} to={to} end={to === "/" || to === "/tech"}>{icon}{label}</NavLink>)}
               </div>
             ))}
             <div className="sheet-foot">All records in EMEA Guard are synthetic, generated for demonstration.</div>
@@ -112,6 +128,13 @@ function Protected({ session }: { session: Session | null }) {
         <Route path="/stakeholders" element={<Stakeholders />} />
         <Route path="/risk" element={<Risk />} />
         <Route path="/audit" element={<Audit />} />
+        <Route path="/tech" element={<TechOverview />} />
+        <Route path="/tech/forums" element={<TechForums />} />
+        <Route path="/tech/actions" element={<TechActions />} />
+        <Route path="/tech/portfolio" element={<TechPortfolio />} />
+        <Route path="/tech/resilience" element={<TechResilience />} />
+        <Route path="/tech/audit-issues" element={<TechAuditIssues />} />
+        <Route path="/tech/record-checks" element={<TechRecordChecks />} />
         <Route path="/account" element={<Account />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>

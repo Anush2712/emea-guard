@@ -25,7 +25,7 @@ export default function Dashboard() {
     <>
       <PageHead title="Governance dashboard"
         desc={<>Regional compliance and control health across 10 EMEA jurisdictions, as of {fmtDate(data.as_of)} (assessment cycle {k.latest_cycle}). All data is synthetic.</>}
-        actions={<><button onClick={() => nav("/access?scenario=jd")} className="primary">Try the Germany-to-Ireland request</button><button onClick={() => nav("/risk")}>Risk reports</button></>} />
+        actions={<><button onClick={() => nav("/access?scenario=jd")} className="primary">Try the Germany-to-Ireland request</button><button onClick={() => nav("/risk")}>Risk reports</button><button onClick={() => nav("/tech")}>Technology governance →</button></>} />
 
       <div className="grid g6">
         <Kpi label="Average residual risk" value={k.avg_residual_risk.toFixed(1)} unit="/100" hint="Inherent × control, gap, overdue, denial factors" />

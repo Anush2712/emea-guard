@@ -77,6 +77,11 @@ const STATUS: Record<string, string> = {
   Valid: "b-good", Expired: "b-bad", "TIA missing": "b-warn", Expiring: "b-warn", Compliant: "b-good", "Adequate destination": "b-good",
   "Covered by mechanism": "b-blue", "Residency breach": "b-bad", "No transfer mechanism": "b-bad", "Mechanism expired": "b-bad",
   Done: "b-good", Blocked: "b-bad", "At Risk": "b-bad", Planned: "b-neutral", Terminated: "b-bad", Leave: "b-warn",
+  // technology governance
+  Scheduled: "b-neutral", "Pack Issued": "b-blue", Held: "b-warn", "Minutes Approved": "b-good", Closed: "b-good",
+  "Pending Validation": "b-blue", Tested: "b-good", "Test overdue": "b-warn", "Never tested": "b-bad", "No exit plan": "b-bad",
+  "Not required": "b-neutral", Major: "b-bad", "Not major": "b-neutral", "On Track": "b-good", "Off Track": "b-bad", Achieved: "b-good",
+  Present: "b-good", Apologies: "b-neutral", Absent: "b-bad", Delegate: "b-blue",
 };
 export const Status = ({ s }: { s: string }) => <span className={`badge ${STATUS[s] ?? "b-neutral"}`}>{s}</span>;
 export const Flag = ({ on, yes = "Yes", no = "No", invert = false }: { on: boolean; yes?: string; no?: string; invert?: boolean }) =>

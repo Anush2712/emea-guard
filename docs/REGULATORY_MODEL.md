@@ -30,6 +30,20 @@ Remote access to personal data from another jurisdiction is treated as a transfe
 
 Strict residency (`LOC-001`) and banking secrecy for client identifying data in Switzerland and Luxembourg (`LOC-003`) apply on top of adequacy.
 
+## Operational resilience (technology governance module)
+
+The technology governance module models parts of the EU operational resilience framework for the fictional EMEA Guard Bank SE (a Societas Europaea with EU branches) and its Irish entities. Like the rest of this model it is simplified and is not legal advice. The rules, thresholds and simplifications are set out in [TECH_GOVERNANCE.md](TECH_GOVERNANCE.md).
+
+| Instrument | What the module models |
+|---|---|
+| Digital Operational Resilience Act (DORA), Regulation (EU) 2022/2554 | an ICT (information and communication technology) incident register with classification and reporting of major incidents (Articles 17 to 19); critical or important functions with impact tolerances and scenario testing (Articles 11 and 24 to 26); a register of information for ICT third-party arrangements with exit plans (Article 28). The ICT access, backup, incident reporting, register and training requirements already mapped in this model are `EU-DORA-01` to `EU-DORA-05`. |
+| Commission Delegated Regulation (EU) 2024/1772 | the criteria and materiality thresholds that make an ICT-related incident major (Articles 8 and 9): critical services affected, then a malicious unauthorised access or two or more thresholds |
+| Commission Delegated Regulation (EU) 2025/301 | time limits for reporting a major incident (Article 5): initial notification within 4 hours of classification and no later than 24 hours after awareness, intermediate report within 72 hours, final report within one month |
+| Central Bank of Ireland, Cross-Industry Guidance on Operational Resilience (2021) | important business services, impact tolerances, mapping and severe-but-plausible scenario testing for the Irish entities (requirement `IE-03`) |
+| Central Bank of Ireland, Cross-Industry Guidance on Outsourcing (2021) | an outsourcing register and tested exit strategies for critical or important arrangements (requirement `IE-02`) |
+
+The main simplifications: one reputational flag stands for the four reputational indicators, recurring incidents and significant cyber threats are not modelled, the weekend relief for reporting is not applied (the entities are credit institutions), and the register of information keeps only the fields the checks use. See [the DORA model](TECH_GOVERNANCE.md#ict-incident-register-and-dora-classification).
+
 ## Requirements (71)
 
 | Code | Scope | Regime | Reference | Requirement | Category |
