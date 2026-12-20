@@ -79,7 +79,7 @@ function Classifier() {
         </form>
       </Card>
       <Card title="Classification">
-        {!res ? <div className="faint">Enter the incident facts and choose <b>Classify incident</b>. The same engine classified the 48 incidents in the register; the static demo uses its TypeScript mirror, parity-tested against the Python engine.</div> : (
+        {!res ? <div className="faint">Enter the incident facts and select <b>Classify incident</b>. The same rules classified every incident in the register.</div> : (
           <div style={{ display: "grid", gap: 12 }}>
             <div className={`decision ${res.major ? "d-DENIED" : res.gate_met ? "d-PENDING_APPROVAL" : "d-APPROVED"}`}>
               <div className="big">{res.major ? "▲ Major ICT-related incident" : "● Not a major incident"}</div>
@@ -138,7 +138,7 @@ export default function TechResilience() {
   return (
     <>
       <PageHead title="Operational resilience"
-        desc="Critical or important functions (DORA) and important business services (Central Bank of Ireland guidance) with impact tolerances and scenario tests; the ICT incident register classified with the DORA criteria and checked against the reporting deadlines; and the ICT third-party register with exit plan testing."
+        desc="Critical or important functions with their impact tolerances and scenario tests, the ICT incident register classified with the DORA criteria, and the ICT third-party register with exit plan testing."
         actions={<GroupSwitch value={group} onChange={setGroup} all />} />
       <div className="grid g6">
         <Kpi label="Critical or important functions" value={d.functions.length} hint="With approved impact tolerances" />
@@ -153,7 +153,7 @@ export default function TechResilience() {
       {tab === "Functions and tests" && (
         <>
           <Card title="Scenario tests against impact tolerance" sub="recovery time as a share of each function's tolerance">
-            <Chart height={300} data={[{
+            <Chart height={300} label={`Recovery time of ${d.tests.length} scenario tests as a share of impact tolerance; ${d.tests.filter((t) => !t.within_tolerance).length} exceeded it`} data={[{
               type: "bar", x: d.tests.map((t) => t.test_ref.replace(/^RT-\d{4}-/, "")), y: d.tests.map((t) => (100 * t.recovery_hours) / t.tolerance_hours),
               marker: { color: d.tests.map((t) => (t.within_tolerance ? SERIES[0] : RAG_COLOR.Red)) },
               customdata: d.tests.map((t) => [t.function_name, t.recovery_hours, t.tolerance_hours, t.scenario, t.test_date, t.test_ref]),

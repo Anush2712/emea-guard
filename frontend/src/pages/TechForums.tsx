@@ -63,9 +63,9 @@ export default function TechForums() {
     setBusy(true);
     try {
       const d = await api.post<MeetingDetail>(`/api/tech/meetings/${open.id}/${path}`);
-      setOpen(d);
+      setOpen((cur) => (cur?.id === d.id ? d : cur));
       meetings.setData(meetings.data!.map((m) => (m.id === d.id ? { ...m, ...d, actions_raised: m.actions_raised } : m)));
-      toast(`${d.meeting_ref}: ${done}`);
+      toast(`${done} for ${d.meeting_ref}`);
     } catch (e: any) { toast(e.message, true); } finally { setBusy(false); }
   };
   const doc = async (kind: "pack" | "minutes", mode: "view" | "download") => {
@@ -77,13 +77,13 @@ export default function TechForums() {
   return (
     <>
       <PageHead title="Forums and meetings"
-        desc="The technology forums, committees and boards for the SE and the Irish entities: terms of reference, membership and attendance, the meeting calendar with pack and minutes timeliness, agendas, minutes, decisions and the actions each meeting raised. Packs are generated from the platform's records as of the pack date."
+        desc="Forums, committees and boards for the SE and the Irish entities: membership and attendance, the 2026 calendar, packs and minutes, decisions and the actions each meeting raised."
         actions={<GroupSwitch value={group} onChange={(g) => { setGroup(g); setForumCode(""); }} all />} />
       <Tabs tabs={["Meetings", "Forums"]} value={tab} onChange={setTab} />
 
       {tab === "Meetings" ? (
         <>
-          <Card title="2026 governance calendar" sub="click a meeting to open it" right={
+          <Card title="2026 calendar" sub="select a meeting to open it" right={
             <div className="legend">{Object.entries(CELL).map(([k, [icon]]) => <span key={k}>{icon} {k}</span>)}<span>▲ pack late</span></div>}>
             <div className="table-wrap" style={{ maxHeight: "none" }}>
               <table>
@@ -117,7 +117,7 @@ export default function TechForums() {
               <select value={forumCode} onChange={(e) => setForumCode(e.target.value)} aria-label="Forum"><option value="">All forums</option>{fs.map((f) => <option key={f.code} value={f.code}>{f.code} · {f.name}</option>)}</select>
               <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{uniq(meetings.data.map((m) => m.status)).map((s) => <option key={s}>{s}</option>)}</select>
             </div>
-            <DataTable<MeetingRow> rows={rows} onRow={(m) => openMeeting(m.id)} selectedId={open?.id} cols={[
+            <DataTable<MeetingRow> rows={rows} onRow={(m) => openMeeting(m.id)} selectedId={open?.id} empty="No meetings match these filters." cols={[
               { key: "meeting_date", label: "Date", render: (m) => <span style={{ whiteSpace: "nowrap" }}>{fmtDate(m.meeting_date)}</span> },
               { key: "meeting_ref", label: "Meeting", render: (m) => <div className="cell-wide"><span className="mono">{m.meeting_ref}</span><div className="faint">{m.forum_name}</div></div> },
               { key: "status", label: "Status", render: (m) => <Status s={m.status} /> },
@@ -176,14 +176,14 @@ export default function TechForums() {
             {open.pack_late_days > 0 && <span className="badge b-warn">▲ Pack {open.pack_late_days} business days late</span>}
           </div>
           <div className="row" style={{ marginBottom: 14 }}>
-            <button className="primary" onClick={() => doc("pack", "view")}>{open.pack_issued_at ? "View pack" : "View draft pack"}</button>
-            <button onClick={() => doc("pack", "download")}>⬇ Pack</button>
-            {held && <button onClick={() => doc("minutes", "view")}>View minutes</button>}
-            {held && <button onClick={() => doc("minutes", "download")}>⬇ Minutes</button>}
+            <button className="primary" onClick={() => doc("pack", "view")}>{open.pack_issued_at ? "Open pack" : "Open draft pack"}</button>
+            <button onClick={() => doc("pack", "download")}>⬇ Download pack</button>
+            {held && <button onClick={() => doc("minutes", "view")}>Open minutes</button>}
+            {held && <button onClick={() => doc("minutes", "download")}>⬇ Download minutes</button>}
             {canWrite && (open.status === "Scheduled" || open.status === "Pack Issued") && (
-              <button disabled={busy} onClick={() => step("issue-pack", open.pack_issued_at ? "pack re-issued" : "pack issued")}>{open.pack_issued_at ? "Re-issue pack" : "Issue pack"}</button>)}
-            {canWrite && open.status === "Held" && <button disabled={busy} onClick={() => step("circulate-minutes", "draft minutes circulated")}>Circulate minutes</button>}
-            {canWrite && open.status === "Held" && open.minutes_circulated_at && <button disabled={busy} onClick={() => step("approve-minutes", "minutes approved")}>Approve minutes</button>}
+              <button disabled={busy} onClick={() => step("issue-pack", open.pack_issued_at ? "Pack re-issued" : "Pack issued")}>{open.pack_issued_at ? "Re-issue pack" : "Issue pack"}</button>)}
+            {canWrite && open.status === "Held" && <button disabled={busy} onClick={() => step("circulate-minutes", "Minutes circulated")}>Circulate minutes</button>}
+            {canWrite && open.status === "Held" && open.minutes_circulated_at && <button disabled={busy} onClick={() => step("approve-minutes", "Minutes approved")}>Approve minutes</button>}
           </div>
           <dl className="kv">
             <dt>Chair / secretary</dt><dd>{open.chair} / {open.secretary}</dd>

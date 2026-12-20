@@ -35,7 +35,7 @@ export default function TechAuditIssues() {
   return (
     <>
       <PageHead title="Audit and regulatory issues"
-        desc="Technology issues from Internal Audit, the external auditors and the supervisors (Central Bank of Ireland, ECB), plus self-identified issues: ratings, agreed and extended due dates, linked remediation actions, and validation by Internal Audit before closure."
+        desc="Technology issues raised by Internal Audit, the external auditors and the supervisors, or self-identified: due dates, extensions, remediation actions and Internal Audit validation."
         actions={<GroupSwitch value={group} onChange={setGroup} all />} />
       <div className="grid g6">
         <Kpi label="Open issues" value={openIssues.length} hint={`${scoped.length} raised since mid-2025`} />
@@ -56,7 +56,7 @@ export default function TechAuditIssues() {
             <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source"><option value="">All sources</option>{sources.map((s) => <option key={s}>{s}</option>)}</select>
             <select value={rating} onChange={(e) => setRating(e.target.value)} aria-label="Rating"><option value="">All ratings</option>{SEVERITIES.map((s) => <option key={s}>{s}</option>)}</select>
           </div>
-          <DataTable<AuditIssue> rows={rows} onRow={setOpen} selectedId={open?.id} cols={[
+          <DataTable<AuditIssue> rows={rows} onRow={setOpen} selectedId={open?.id} empty="No issues match these filters." cols={[
             { key: "issue_ref", label: "Issue", render: (i) => <><span className="mono">{i.issue_ref}</span><div className="faint">{i.source}</div></> },
             { key: "title", label: "Finding", render: (i) => <div className="cell-wide">{i.title}<div className="faint">{i.legal_entity}, owner {i.owner}</div></div> },
             { key: "rating", label: "Rating", render: (i) => <Sev s={i.rating} />, sort: (i) => SEVERITIES.length - SEVERITIES.indexOf(i.rating) },
@@ -68,7 +68,7 @@ export default function TechAuditIssues() {
           ]} />
         </Card>
         <Card title="Open issues by source and rating">
-          <Chart height={260} data={SEVERITIES.map((s) => ({
+          <Chart height={260} label={`Open issues by source and rating: ${sources.map((src) => `${src} ${openIssues.filter((i) => i.source === src).length}`).join(", ")}`} data={SEVERITIES.map((s) => ({
             type: "bar" as const, orientation: "h" as const, name: s, y: sources, marker: { color: SEV_COLOR[s] },
             x: sources.map((src) => openIssues.filter((i) => i.source === src && i.rating === s).length),
             hovertemplate: `%{y}: %{x} ${s}<extra></extra>`,

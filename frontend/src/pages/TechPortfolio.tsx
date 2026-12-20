@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Chart, SERIES } from "../components/Chart";
-import { fmtK, fmtM, fmtPct, GroupSwitch, GROUP_LABEL, monthLabel, Rag, RAG_COLOR } from "../components/tech";
+import { fmtK, fmtM, fmtPct, GroupSwitch, GROUP_LABEL, monthLabel, monthShort, Rag, RAG_COLOR } from "../components/tech";
 import { Bar, Card, DataTable, Drawer, ErrorBox, fmtDate, Kpi, Loading, PageHead, Tabs, useApi, useIsMobile } from "../components/ui";
 import type { Group, Objective, Strategy, TechProject, TechSummary } from "../types";
 
@@ -57,7 +57,7 @@ export default function TechPortfolio() {
   return (
     <>
       <PageHead title="Strategy and portfolio"
-        desc="The technology strategies for the SE and the Irish entities, their objectives and progress, and the strategic project portfolio monitored with Finance and Product: monthly status reports, forecast against approved budget, and reported actuals reconciled to the Finance ledger."
+        desc="The SE and Irish technology strategies and their objectives, and the project portfolio tracked with Finance and Product: monthly status, forecast against budget, and actuals reconciled to the Finance ledger."
         actions={<GroupSwitch value={group} onChange={setGroup} all />} />
       <div className="grid g6">
         <Kpi label="Active projects" value={active.length} hint={`${ps.length - active.length} closed`} />
@@ -118,7 +118,7 @@ export default function TechPortfolio() {
       {tab === "Finance reconciliation" && (
         <div className="grid g2">
           <Card title="Reported actuals vs Finance ledger" sub="latest reporting month per project">
-            <Chart height={Math.max(260, ps.length * 24)} data={[{
+            <Chart height={Math.max(260, ps.length * 24)} label={`Reconciliation variance by project; ${breaks.length} projects outside the 5% tolerance`} data={[{
               type: "bar", orientation: "h", y: ps.map((p) => p.code), x: ps.map((p) => p.reconciliation_variance_pct ?? 0),
               marker: { color: ps.map((p) => (Math.abs(p.reconciliation_variance_pct ?? 0) > 5 ? RAG_COLOR.Red : SERIES[0])) },
               text: ps.map((p) => fmtPct(p.reconciliation_variance_pct)), textposition: "outside", cliponaxis: false,
@@ -164,7 +164,7 @@ export default function TechPortfolio() {
           {open.history.length > 0 && (
             <>
               <h3 className="mt" style={{ marginBottom: 6 }}>Forecast, reported actuals and Finance ledger (EUR m)</h3>
-              <Chart height={240} data={[
+              <Chart height={240} label={`${open.code}: forecast, reported actuals and Finance ledger by month against a budget of ${fmtM(open.budget_k)}`} data={[
                 { type: "scatter", mode: "lines+markers", name: "Forecast at completion", x: open.history.map((h) => h.period), y: open.history.map((h) => h.forecast_k / 1000), line: { color: SERIES[1], width: 2 } },
                 { type: "scatter", mode: "lines+markers", name: "Reported actuals", x: open.history.map((h) => h.period), y: open.history.map((h) => h.actuals_to_date_k / 1000), line: { color: SERIES[0], width: 2 } },
                 { type: "scatter", mode: "lines", name: "Finance ledger", x: open.history.map((h) => h.period), y: open.history.map((h) => h.ledger_k / 1000), line: { color: "#5b6576", width: 1.5, dash: "dot" } },
@@ -173,7 +173,7 @@ export default function TechPortfolio() {
                 annotations: [{ xref: "paper", x: 0, y: open.budget_k / 1000, text: "Approved budget", showarrow: false, xanchor: "left", yanchor: "bottom", font: { size: 11, color: "#5b6576" } }] }} />
               <h3 className="mt" style={{ marginBottom: 6 }}>RAG history</h3>
               <div className="row" style={{ gap: 4 }}>
-                {open.history.map((h) => <span key={h.period} title={`${h.period}: ${h.rag_overall}, ${h.percent_complete}% complete`}><Rag r={h.rag_overall} label={monthLabel(h.period)} /></span>)}
+                {open.history.map((h) => <span key={h.period} title={`${monthLabel(h.period)}: ${h.rag_overall}, ${h.percent_complete}% complete`}><Rag r={h.rag_overall} label={`${monthShort(h.period)} ${h.rag_overall}`} /></span>)}
               </div>
             </>
           )}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Group, Rag as RagT } from "../types";
+import { tabKeys } from "./ui";
 
 // Status colour always comes with an icon and a label (same convention as the severity badges).
 const RAG_CLASS: Record<string, string> = { Green: "b-good", Amber: "b-warn", Red: "b-bad" };
@@ -58,7 +59,10 @@ export function GroupSwitch({ value, onChange, all }: { value: Group | "ALL"; on
   const opts: [Group | "ALL", string][] = [...(all ? [["ALL", "Both groups"] as [Group | "ALL", string]] : []), ["SE", GROUP_LABEL.SE], ["IE", GROUP_LABEL.IE]];
   return (
     <div className="tabs" role="tablist" aria-label="Governance group" style={{ marginBottom: 0 }}>
-      {opts.map(([k, l]) => <button key={k} role="tab" aria-selected={value === k} className={value === k ? "on" : ""} onClick={() => onChange(k)}>{l}</button>)}
+      {opts.map(([k, l]) => (
+        <button key={k} role="tab" aria-selected={value === k} tabIndex={value === k ? 0 : -1} className={value === k ? "on" : ""}
+          onClick={() => onChange(k)} onKeyDown={(e) => tabKeys(e, opts.map((o) => o[0]), value, onChange)}>{l}</button>
+      ))}
     </div>
   );
 }
@@ -83,4 +87,6 @@ export function fmtStamp(s: string | null | undefined) {
 
 export const hoursBetween = (a: string, b: string) => (Date.parse(`${b}Z`) - Date.parse(`${a}Z`)) / 3600000;
 
-export const monthLabel = (period: string) => new Date(`${period}-01T00:00:00Z`).toLocaleDateString("en-IE", { month: "short", year: "2-digit", timeZone: "UTC" });
+/** "2026-10" -> "Oct 2026" (a two-digit year reads like a day of the month). */
+export const monthLabel = (period: string) => new Date(`${period}-01T00:00:00Z`).toLocaleDateString("en-IE", { month: "short", year: "numeric", timeZone: "UTC" });
+export const monthShort = (period: string) => new Date(`${period}-01T00:00:00Z`).toLocaleDateString("en-IE", { month: "short", timeZone: "UTC" });

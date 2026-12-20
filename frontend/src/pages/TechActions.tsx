@@ -52,16 +52,17 @@ export default function TechActions() {
   if (!acts.data || !people.data || !meetings.data) return <Loading what="action log" />;
   const openActs = scoped.filter((a) => a.status !== "Closed");
 
-  const saved = (a: GovAction, msg: string) => {
+  // A save that finishes after its drawer was closed updates the log but doesn't re-open the drawer.
+  const saved = (a: GovAction, msg: string, show = false) => {
     acts.setData(acts.data!.some((x) => x.id === a.id) ? acts.data!.map((x) => (x.id === a.id ? a : x)) : [a, ...acts.data!]);
-    setOpen(a);
-    toast(`${a.action_ref}: ${msg}`);
+    setOpen((cur) => (show || cur?.id === a.id ? a : cur));
+    toast(`${a.action_ref} ${msg}`);
   };
 
   return (
     <>
       <PageHead title="Action log"
-        desc="One log for every action: raised at forum meetings, from audit issues and resilience tests, and by the record checks. Closing needs evidence, a due-date change needs a reason (a third extension needs a forum-approved re-baseline), and actions more than 30 days overdue are escalated to the parent forum."
+        desc="Every action from forum meetings, audit issues, resilience tests and record checks. Closing needs evidence, a new due date needs a reason, and actions more than 30 days overdue go to the parent forum."
         actions={<>{canWrite && <button className="primary" onClick={() => setRaise(true)}>Raise action</button>}<GroupSwitch value={group} onChange={setGroup} all /></>} />
       <div className="grid g6">
         <Kpi label="Open" value={openActs.length} hint={`${scoped.length} actions in total`} />
@@ -81,12 +82,15 @@ export default function TechActions() {
             <option value="escalated">Escalated</option><option value="extended">Extended</option><option value="no_owner">No owner</option>
           </select>
         </div>
-        <DataTable<GovAction> rows={rows} onRow={setOpen} selectedId={open?.id} cols={[
-          { key: "action_ref", label: "Action", render: (a) => <div className="cell-wide"><span className="mono faint">{a.action_ref}</span><div>{a.title}</div></div> },
-          { key: "source", label: "Source", render: (a) => <>{a.source}<div className="faint">{a.governance_group}{sourceRef(a) ? <>, <span className="mono">{sourceRef(a)}</span></> : null}</div></> },
-          { key: "owner", label: "Owner", render: (a) => (a.owner ? <>{a.owner}<div className="faint">{a.owner_title}</div></> : <span className="badge b-bad">▲ No owner</span>) },
-          { key: "priority", label: "Priority", render: (a) => <Sev s={a.priority} />, sort: (a) => ["Low", "Medium", "High", "Critical"].indexOf(a.priority) },
-          { key: "due_date", label: "Due", render: (a) => (
+        <DataTable<GovAction> rows={rows} onRow={setOpen} selectedId={open?.id} empty="No actions match these filters. Clear a filter to see more." cols={[
+          { key: "action_ref", label: "Action", render: (a) => (
+            <div className="cell-wide"><span className="mono faint">{a.action_ref}</span><div>{a.title}</div>
+              <div className="show-sm-block faint">{a.priority} · {a.owner ?? "No owner"} · due {fmtDate(a.due_date)}{a.overdue ? `, ${a.days_overdue}d overdue` : ""}</div>
+            </div>) },
+          { key: "source", label: "Source", className: "hide-sm", render: (a) => <>{a.source}<div className="faint">{a.governance_group}{sourceRef(a) ? <>, <span className="mono">{sourceRef(a)}</span></> : null}</div></> },
+          { key: "owner", label: "Owner", className: "hide-sm", render: (a) => (a.owner ? <>{a.owner}<div className="faint">{a.owner_title}</div></> : <span className="badge b-bad">▲ No owner</span>) },
+          { key: "priority", label: "Priority", className: "hide-sm", render: (a) => <Sev s={a.priority} />, sort: (a) => ["Low", "Medium", "High", "Critical"].indexOf(a.priority) },
+          { key: "due_date", label: "Due", className: "hide-sm", render: (a) => (
             <span style={{ whiteSpace: "nowrap", color: a.overdue ? "#a3191a" : undefined }}>
               {fmtDate(a.due_date)}{a.overdue ? ` · ${a.days_overdue}d overdue` : ""}
               {a.extension_count > 0 && <div className="faint">extended ×{a.extension_count}</div>}
@@ -102,7 +106,7 @@ export default function TechActions() {
 
       {open && <ActionDrawer key={open.id} a={open} people={people.data} peopleById={peopleById} canWrite={canWrite} onClose={() => setOpen(null)} onSaved={saved} />}
       {raise && <RaiseDrawer people={people.data} meetings={meetings.data} defaultGroup={group === "ALL" ? "SE" : group}
-        onClose={() => setRaise(false)} onSaved={(a) => { setRaise(false); saved(a, "raised"); }} />}
+        onClose={() => setRaise(false)} onSaved={(a) => { setRaise(false); saved(a, "raised", true); }} />}
     </>
   );
 }
@@ -151,15 +155,15 @@ function ActionDrawer({ a, people, peopleById, canWrite, onClose, onSaved }: {
                 <h3>Close the action</h3>
                 <label className="field">Closure evidence (required)<textarea rows={2} value={evidence} placeholder="e.g. Paper approved at SE-TF-2026-12; minutes reference D-…" onChange={(e) => setEvidence(e.target.value)} /></label>
                 <div className="row">
-                  <button className="primary" disabled={busy} onClick={() => send({ status: "Closed", closure_evidence: evidence }, "closed")}>Close with evidence</button>
+                  <button className="primary" disabled={busy} onClick={() => send({ status: "Closed", closure_evidence: evidence }, "closed")}>Close action</button>
                   {a.status === "Open" && <button disabled={busy} onClick={() => send({ status: "In Progress" }, "in progress")}>Mark in progress</button>}
                 </div>
               </div>
               <div className="card" style={{ padding: 12, display: "grid", gap: 8 }}>
-                <h3>Change the due date, escalate or re-baseline</h3>
+                <h3>Due date and escalation</h3>
                 <div className="grid g2" style={{ gap: 8 }}>
                   <label className="field">New due date<input type="date" value={due} min={today().slice(0, 4) + "-01-01"} onChange={(e) => setDue(e.target.value)} /></label>
-                  <label className="field">Reason (required for a due-date change or re-baseline)<input value={reason} placeholder="e.g. Vendor dependency; agreed at the forum" onChange={(e) => setReason(e.target.value)} /></label>
+                  <label className="field">Reason (needed to change the date or re-baseline)<input value={reason} placeholder="e.g. Vendor dependency, agreed at the forum" onChange={(e) => setReason(e.target.value)} /></label>
                 </div>
                 <div className="row">
                   <button disabled={busy || !due || due === a.due_date} onClick={() => send({ due_date: due, reason }, "due date changed")}>Change due date</button>
@@ -218,7 +222,7 @@ function RaiseDrawer({ people, meetings, defaultGroup, onClose, onSaved }: {
     } catch (x: any) { setError(x.message); } finally { setBusy(false); }
   };
   return (
-    <Drawer title="Raise an action" sub="Added to the action log with an owner, a due date and a full history" onClose={onClose}>
+    <Drawer title="Raise an action" sub="It joins the action log with an owner, a due date and a history of every change" onClose={onClose}>
       <form onSubmit={submit} style={{ display: "grid", gap: 12 }}>
         <div className="grid g2" style={{ gap: 10 }}>
           <label className="field">Group<select value={f.governance_group} onChange={(e) => setF({ ...f, governance_group: e.target.value as Group, meeting_id: "" })}><option value="SE">{GROUP_LABEL.SE}</option><option value="IE">{GROUP_LABEL.IE}</option></select></label>

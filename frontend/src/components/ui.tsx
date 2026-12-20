@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api } from "../api";
 
 // ------------------------------------------------------------------ data hook
@@ -88,7 +88,7 @@ export const Flag = ({ on, yes = "Yes", no = "No", invert = false }: { on: boole
   <span className={`badge ${on !== invert ? "b-good" : "b-bad"}`}>{on ? yes : no}</span>;
 
 // ------------------------------------------------------------------ table
-export interface Col<T> { key: string; label: string; render?: (r: T) => ReactNode; sort?: (r: T) => string | number; num?: boolean; width?: number }
+export interface Col<T> { key: string; label: string; render?: (r: T) => ReactNode; sort?: (r: T) => string | number; num?: boolean; width?: number; className?: string }
 
 export function DataTable<T extends { id?: number | string }>({ rows, cols, onRow, selectedId, maxRows = 500, empty = "No rows" }: {
   rows: T[]; cols: Col<T>[]; onRow?: (r: T) => void; selectedId?: number | string | null; maxRows?: number; empty?: string;
@@ -106,15 +106,21 @@ export function DataTable<T extends { id?: number | string }>({ rows, cols, onRo
     <>
       <div className="table-wrap">
         <table>
-          <thead><tr>{cols.map((c) => (
-            <th key={c.key} className={`sortable ${c.num ? "num" : ""}`} style={c.width ? { width: c.width } : undefined}
-              onClick={() => { if (sortKey === c.key) setAsc(!asc); else { setSortKey(c.key); setAsc(true); } }}>
-              {c.label}{sortKey === c.key ? (asc ? " ↑" : " ↓") : ""}
-            </th>))}</tr></thead>
+          <thead><tr>{cols.map((c) => {
+            const sort = () => { if (sortKey === c.key) setAsc(!asc); else { setSortKey(c.key); setAsc(true); } };
+            return (
+              <th key={c.key} className={`sortable ${c.num ? "num" : ""} ${c.className ?? ""}`} style={c.width ? { width: c.width } : undefined} tabIndex={0}
+                aria-sort={sortKey === c.key ? (asc ? "ascending" : "descending") : "none"} onClick={sort}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sort(); } }}>
+                {c.label}{sortKey === c.key ? (asc ? " ↑" : " ↓") : ""}
+              </th>);
+          })}</tr></thead>
           <tbody>
             {shown.map((r, i) => (
-              <tr key={(r.id as any) ?? i} className={`${onRow ? "clickable" : ""} ${selectedId !== undefined && r.id === selectedId ? "sel" : ""}`} onClick={() => onRow?.(r)}>
-                {cols.map((c) => <td key={c.key} className={c.num ? "num" : ""}>{c.render ? c.render(r) : String((r as any)[c.key] ?? "")}</td>)}
+              <tr key={(r.id as any) ?? i} className={`${onRow ? "clickable" : ""} ${selectedId !== undefined && r.id === selectedId ? "sel" : ""}`} onClick={() => onRow?.(r)}
+                tabIndex={onRow ? 0 : undefined}
+                onKeyDown={onRow ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRow(r); } } : undefined}>
+                {cols.map((c) => <td key={c.key} className={`${c.num ? "num" : ""} ${c.className ?? ""}`.trim() || undefined}>{c.render ? c.render(r) : String((r as any)[c.key] ?? "")}</td>)}
               </tr>))}
             {!rows.length && <tr><td colSpan={cols.length} className="empty">{empty}</td></tr>}
           </tbody>
@@ -127,16 +133,32 @@ export function DataTable<T extends { id?: number | string }>({ rows, cols, onRo
 
 // ------------------------------------------------------------------ drawer
 export function Drawer({ title, sub, onClose, children }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const titleId = useId();
   useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const opener = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>(".drawer-head button")?.focus();
+    return () => { opener?.focus?.(); };
+  }, []);
+  useEffect(() => {
+    const h = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") return onClose();
+      if (e.key !== "Tab" || !ref.current) return;
+      const f = Array.from(ref.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'));
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!ref.current.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [onClose]);
   return (
     <>
       <div className="drawer-backdrop" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-modal="true">
-        <div className="drawer-head"><div style={{ flex: 1 }}><h2>{title}</h2>{sub && <div className="faint">{sub}</div>}</div>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
+        <div className="drawer-head"><div style={{ flex: 1 }}><h2 id={titleId}>{title}</h2>{sub && <div className="faint">{sub}</div>}</div>
           <button onClick={onClose} aria-label="Close">✕</button></div>
         <div className="drawer-body">{children}</div>
       </aside>
@@ -144,8 +166,27 @@ export function Drawer({ title, sub, onClose, children }: { title: ReactNode; su
   );
 }
 
+/** Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern, automatic activation). */
+export function tabKeys<T>(e: KeyboardEvent<HTMLElement>, values: T[], value: T, onChange: (v: T) => void) {
+  const i = values.indexOf(value);
+  const next = e.key === "ArrowRight" ? (i + 1) % values.length : e.key === "ArrowLeft" ? (i - 1 + values.length) % values.length
+    : e.key === "Home" ? 0 : e.key === "End" ? values.length - 1 : -1;
+  if (next < 0) return;
+  e.preventDefault();
+  onChange(values[next]);
+  const buttons = (e.currentTarget.parentElement ?? e.currentTarget).querySelectorAll<HTMLElement>('[role="tab"]');
+  buttons[next]?.focus();
+}
+
 export function Tabs({ tabs, value, onChange }: { tabs: string[]; value: string; onChange: (t: string) => void }) {
-  return <div className="tabs" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={t === value} className={t === value ? "on" : ""} onClick={() => onChange(t)}>{t}</button>)}</div>;
+  return (
+    <div className="tabs" role="tablist">
+      {tabs.map((t) => (
+        <button key={t} role="tab" aria-selected={t === value} tabIndex={t === value ? 0 : -1} className={t === value ? "on" : ""}
+          onClick={() => onChange(t)} onKeyDown={(e) => tabKeys(e, tabs, value, onChange)}>{t}</button>
+      ))}
+    </div>
+  );
 }
 
 export function Bar({ pct, color }: { pct: number; color?: string }) {

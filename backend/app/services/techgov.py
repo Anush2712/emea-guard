@@ -150,12 +150,16 @@ def escalated_as_of(a: GovernanceAction, d: date) -> bool:
 
 
 def action_state(a: GovernanceAction, today: date) -> dict:
-    overdue = days_overdue_as_of(a, today)
-    return {
-        "overdue": overdue > 0,
-        "days_overdue": overdue,
-        "escalation_due": overdue > ESCALATION_DAYS and not escalated_as_of(a, today) and a.source != "Record Check",
-    }
+    """Live view of an action: its CURRENT status and due date against the reporting date.
+
+    Historical views (meeting packs, KPI derivation, record checks) use the as-of functions above instead,
+    so an action closed or extended after the reporting date is shown correctly in both.
+    """
+    if a.status == "Closed" or a.due_date is None or a.due_date >= today:
+        return {"overdue": False, "days_overdue": 0, "escalation_due": False}
+    days = (today - a.due_date).days
+    return {"overdue": True, "days_overdue": days,
+            "escalation_due": days > ESCALATION_DAYS and a.escalated_at is None and a.source != "Record Check"}
 
 
 # ------------------------------------------------------------------ snapshot

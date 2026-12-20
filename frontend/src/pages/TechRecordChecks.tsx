@@ -20,7 +20,8 @@ export default function TechRecordChecks() {
     setBusy(true);
     try {
       const r = await api.post<{ as_of: string; checks: number; records_tested: number; exceptions: number; follow_ups_created: number; pass_rate: number; demo?: boolean }>("/api/tech/record-checks/run", {});
-      toast(`${r.checks} checks over ${r.records_tested} records as of ${fmtDate(r.as_of)}: ${r.exceptions} exceptions, ${r.follow_ups_created} new follow-ups${r.demo ? " (latest stored run, demo)" : ""}`);
+      toast(r.demo ? `Showing the latest stored run (${fmtDate(r.as_of)}): ${r.exceptions} exceptions in ${r.records_tested} records. The static demo can't run checks.`
+        : `Checks run as of ${fmtDate(r.as_of)}: ${r.exceptions} exceptions in ${r.records_tested} records, ${r.follow_ups_created} new follow-ups`);
       reload();
     } catch (e: any) { toast(e.message, true); } finally { setBusy(false); }
   };
@@ -28,7 +29,7 @@ export default function TechRecordChecks() {
   return (
     <>
       <PageHead title="Record checks"
-        desc="Automated checks over the governance records themselves: packs issued and minutes circulated on time, quorum, attendance, terms of reference, complete action records, escalation, KPI submissions and accuracy, Finance reconciliation, project reporting, audit validation, DORA reporting deadlines, exit plans and strategy reviews. Each new exception opens a follow-up action that closes when the check passes."
+        desc="21 automated checks on the governance records themselves, from pack timeliness to DORA reporting deadlines. Each new exception opens a follow-up action, which closes when the check passes."
         actions={canWrite ? <button className="primary" disabled={busy} onClick={run}>{busy ? "Running…" : "Run checks now"}</button> : undefined} />
       <div className="grid g6">
         <Kpi label="Checks" value={data.checks.length} hint={`Run monthly; last ${last ? fmtDate(last.as_of) : "—"}`} />
@@ -40,7 +41,7 @@ export default function TechRecordChecks() {
       </div>
 
       <Card className="mt" title="Monthly runs" sub="every record tested, split into passed and exceptions">
-        <Chart height={270} data={[
+        <Chart height={270} label={`Records tested at each monthly run, split into passed and exceptions; latest pass rate ${last?.pass_rate ?? "—"}%`} data={[
           { type: "bar", name: "Passed", x: data.runs.map((r) => r.as_of), y: data.runs.map((r) => r.population - r.exceptions), marker: { color: SERIES[0] },
             customdata: data.runs.map((r) => [r.pass_rate, r.population]), hovertemplate: "%{x}: %{y} of %{customdata[1]} records passed (%{customdata[0]:.1f}%)<extra></extra>" },
           { type: "bar", name: "Exceptions", x: data.runs.map((r) => r.as_of), y: data.runs.map((r) => r.exceptions), marker: { color: "#f2a600" },

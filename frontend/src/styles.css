@@ -193,6 +193,8 @@ td .mono, td.mono { white-space: nowrap; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: rgba(255, 255, 255, 0.65); }
 tr.sel td { background: rgba(232, 239, 253, 0.85); }
+tr.clickable:focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; }
+tr.clickable:focus-visible td { background: rgba(232, 239, 253, 0.6); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .table-foot { font-size: 12px; color: var(--ink-3); padding: 7px 2px 0; }
 
@@ -290,7 +292,7 @@ pre.doc { white-space: pre-wrap; background: rgba(255, 255, 255, 0.6); border: 1
 .stat-list dt { color: var(--ink-2); }
 .stat-list dd { margin: 0; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .cell-wide { min-width: 220px; }
-.show-sm { display: none; }
+.show-sm, .show-sm-block { display: none; }
 .datetime-pair { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
 
 /* ---------- responsive */
@@ -335,7 +337,10 @@ pre.doc { white-space: pre-wrap; background: rgba(255, 255, 255, 0.6); border: 1
   .kpi-grid { grid-template-columns: 1fr; }
   .hide-sm { display: none; }
   .show-sm { display: inline; }
+  .show-sm-block { display: block; margin-top: 2px; }
+  .cell-wide { min-width: 170px; }
   .datetime-pair { grid-template-columns: 1fr; }
+  .cal-chip { min-height: 36px; }
   button.ghost { min-height: 36px; padding: 6px 8px; }
   .wrap-head .card-head .right { margin-left: 0; width: 100%; flex-wrap: wrap; }
 }
