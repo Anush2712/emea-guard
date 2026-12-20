@@ -18,8 +18,8 @@ const baseLayout: Partial<Plotly.Layout> = {
   showlegend: false, bargap: 0.35,
 };
 
-export function Chart({ data, layout = {}, height = 280 }: { data: Plotly.Data[]; layout?: Partial<Plotly.Layout>; height?: number }) {
-  return (
+export function Chart({ data, layout = {}, height = 280, label }: { data: Plotly.Data[]; layout?: Partial<Plotly.Layout>; height?: number; label?: string }) {
+  const plot = (
     <Plot
       data={data}
       layout={{ ...baseLayout, ...layout, xaxis: { ...baseLayout.xaxis, ...(layout.xaxis ?? {}) }, yaxis: { ...baseLayout.yaxis, ...(layout.yaxis ?? {}) }, height, autosize: true }}
@@ -28,4 +28,6 @@ export function Chart({ data, layout = {}, height = 280 }: { data: Plotly.Data[]
       useResizeHandler
     />
   );
+  // With a label, assistive technology reads the summary instead of the chart's SVG internals.
+  return label ? <div role="img" aria-label={label}>{plot}</div> : plot;
 }

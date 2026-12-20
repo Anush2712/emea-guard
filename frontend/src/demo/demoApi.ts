@@ -3,7 +3,11 @@
  * and handles write actions in memory (per browser tab). Access decisions use the TypeScript
  * mirror of the Python engine, parity-tested against the real engine.
  */
-import type { AccessRequestRow, Asset, AuditEntry, Employee, Gap, Policy, Rule, Severity, Stakeholder, Task } from "../types";
+import type {
+  AccessRequestRow, Asset, AuditEntry, AuditIssue, Employee, Forum, Gap, GovAction, MeetingDetail, MeetingRow, Policy, RecordChecksPayload,
+  Rule, Severity, Stakeholder, Task, TechSummary,
+} from "../types";
+import { classifyResponse } from "./dora";
 import { buildContext, evaluate, type ApprovalIn } from "./engine";
 
 const BASE = `${import.meta.env.BASE_URL}demo/api/`;
@@ -30,6 +34,11 @@ const ROUTES: [RegExp, string][] = [
   [/^\/api\/remediation-tasks$/, "remediation-tasks"], [/^\/api\/risk\/jurisdictions$/, "risk-latest"], [/^\/api\/risk\/history$/, "risk-history"],
   [/^\/api\/policies$/, "policies"], [/^\/api\/stakeholders$/, "stakeholders"], [/^\/api\/projects$/, "projects"],
   [/^\/api\/audit$/, "audit"], [/^\/api\/audit\/verify$/, "audit-verify"],
+  // technology governance
+  [/^\/api\/tech\/entities$/, "tech-entities"], [/^\/api\/tech\/forums$/, "tech-forums"], [/^\/api\/tech\/meetings$/, "tech-meetings"],
+  [/^\/api\/tech\/actions$/, "tech-actions"], [/^\/api\/tech\/kpis$/, "tech-kpis"], [/^\/api\/tech\/strategy$/, "tech-strategy"],
+  [/^\/api\/tech\/projects$/, "tech-projects"], [/^\/api\/tech\/resilience$/, "tech-resilience"],
+  [/^\/api\/tech\/audit-issues$/, "tech-audit-issues"], [/^\/api\/tech\/record-checks$/, "tech-record-checks"],
 ];
 
 class DemoError extends Error {
@@ -123,12 +132,241 @@ function requireWriter(role?: string) {
   if (role === "auditor") throw new DemoError(403, "Requires role: admin, analyst");
 }
 
+// ------------------------------------------------------------------ technology governance (in-memory, per tab)
+const ESCALATION_ROUTES: Record<string, string> = { "Audit|SE": "SE-MB", "Audit|IE": "IE-BAC", "Resilience|SE": "SE-ORC", "Resilience|IE": "IE-BRC" };
+const TECH_FORUM: Record<string, string> = { SE: "SE-TF", IE: "IE-TF" };
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+
+async function reportingDate(): Promise<string> {
+  return (await file<TechSummary>("tech-summary")).reporting_date;
+}
+/** Writes are stamped like the API: the later of today and the reporting date. */
+async function stamp(): Promise<string> {
+  const r = await reportingDate();
+  return today() > r ? today() : r;
+}
+
+function refreshState(a: GovAction, asOf: string) {
+  const open = a.status !== "Closed";
+  const days = open && a.due_date && a.due_date < asOf ? daysBetween(a.due_date, asOf) : 0;
+  a.overdue = days > 0;
+  a.days_overdue = days;
+  a.escalation_due = days > 30 && !a.escalated_at && a.source !== "Record Check";
+}
+
+async function escalationCode(a: GovAction): Promise<string> {
+  if (a.meeting_id) {
+    const m = (await file<MeetingRow[]>("tech-meetings")).find((x) => x.id === a.meeting_id);
+    const f = (await file<Forum[]>("tech-forums")).find((x) => x.code === m?.forum_code);
+    if (f) return f.parent_forum ?? f.code;
+  }
+  return ESCALATION_ROUTES[`${a.source}|${a.governance_group}`] ?? TECH_FORUM[a.governance_group] ?? "SE-TF";
+}
+
+/** Copy an updated action into every cached payload that shows it (list, meeting detail, audit issue). */
+async function syncAction(a: GovAction) {
+  const list = await file<GovAction[]>("tech-actions");
+  const i = list.findIndex((x) => x.id === a.id);
+  if (i >= 0) list[i] = a; else list.unshift(a);
+  if (a.meeting_id) {
+    const d = (await file<Record<string, MeetingDetail>>("tech-meeting-details"))[a.meeting_id];
+    if (d) {
+      const j = d.actions.findIndex((x) => x.id === a.id);
+      if (j >= 0) d.actions[j] = { ...a }; else d.actions.push({ ...a });
+      d.actions_raised = d.actions.length;
+    }
+  }
+  if (a.audit_issue_ref) {
+    const iss = (await file<AuditIssue[]>("tech-audit-issues")).find((x) => x.issue_ref === a.audit_issue_ref);
+    const row = iss?.actions.find((x) => x.action_ref === a.action_ref);
+    if (row) Object.assign(row, { status: a.status, due_date: a.due_date, overdue: a.overdue, owner: a.owner });
+  }
+}
+
+async function patchAction(id: number, body: any, user: string): Promise<GovAction> {
+  const list = await file<GovAction[]>("tech-actions");
+  const current = list.find((x) => x.id === id);
+  if (!current) throw new DemoError(404, "Unknown action");
+  const a: GovAction = structuredClone(current);  // validate on a copy, like the API's rollback on error
+  const at = await stamp();
+  const reason = String(body.reason ?? "").trim();
+  const hist = [...a.history];
+  if (body.owner_id !== undefined && body.owner_id !== null && Number(body.owner_id) !== a.owner_id) {
+    const p = (await file<Stakeholder[]>("stakeholders")).find((x) => x.id === Number(body.owner_id));
+    if (!p) throw new DemoError(422, "Unknown owner");
+    hist.push({ date: at, change: "owner", from: a.owner_id, to: p.id, by: user, reason });
+    Object.assign(a, { owner_id: p.id, owner: p.name, owner_title: p.title });
+  }
+  if (body.due_date && body.due_date !== a.due_date) {
+    if (!reason) throw new DemoError(422, "A reason is required to change a due date");
+    if (String(body.due_date) < at.slice(0, 10)) throw new DemoError(422, "A new due date cannot be in the past");
+    hist.push({ date: at, change: "due_date", from: a.due_date, to: body.due_date, by: user, reason });
+    if (a.original_due_date === null) a.original_due_date = body.due_date;
+    else if (a.due_date === null || String(body.due_date) > a.due_date) a.extension_count += 1;
+    a.due_date = body.due_date;
+  }
+  if (body.rebaseline) {
+    if (!reason) throw new DemoError(422, "Record the forum decision that approved the re-baseline");
+    hist.push({ date: at, change: "rebaseline", by: user, reason });
+  }
+  if (body.escalate) {
+    if (a.status === "Closed") throw new DemoError(422, "A closed action cannot be escalated");
+    if (a.escalated_at) throw new DemoError(422, "The action has already been escalated");
+    const code = await escalationCode(a);
+    a.escalated_to = code;
+    a.escalated_at = at;
+    hist.push({ date: at, change: "escalated", to: code, by: user, reason: reason || "Overdue action escalated" });
+  }
+  if (body.status && body.status !== a.status) {
+    if (body.status === "Closed") {
+      const evidence = String(body.closure_evidence !== undefined ? body.closure_evidence : (a.closure_evidence ?? "")).trim();
+      if (!evidence) throw new DemoError(422, "Closure evidence is required to close an action");
+      a.closure_evidence = evidence;
+      a.closed_at = at;
+    } else if (a.status === "Closed") {
+      if (!reason) throw new DemoError(422, "A reason is required to reopen a closed action");
+      a.closed_at = null;
+      if (a.closure_evidence) hist.push({ date: at, change: "evidence", by: user, reason: `Evidence withdrawn on reopening: ${a.closure_evidence}` });
+      a.closure_evidence = null;
+    }
+    hist.push({ date: at, change: "status", from: a.status, to: body.status, by: user, reason });
+    a.status = body.status;
+  } else if (String(body.closure_evidence ?? "").trim()) {
+    a.closure_evidence = String(body.closure_evidence).trim();
+    hist.push({ date: at, change: "evidence", by: user, reason: reason || "Closure evidence added" });
+  }
+  a.history = hist;
+  refreshState(a, await reportingDate());
+  await syncAction(a);
+  await audit(user, "GOVERNANCE_ACTION_UPDATED", "GovernanceAction", a.action_ref, body, null);
+  return a;
+}
+
+async function createAction(body: any, user: string): Promise<GovAction> {
+  const errors: string[] = [];
+  if (!["SE", "IE"].includes(body.governance_group)) errors.push("governance_group must be SE or IE");
+  const title = String(body.title ?? "").trim();
+  if (title.length < 5 || title.length > 220) errors.push("Title must be 5 to 220 characters");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.due_date ?? ""))) errors.push("A due date is required");
+  if (body.priority && !["Critical", "High", "Medium", "Low"].includes(body.priority)) errors.push("Unknown priority");
+  if (body.source && !["Forum", "Audit", "Resilience", "Strategy"].includes(body.source)) errors.push("Unknown source");
+  if (errors.length) throw new DemoError(422, errors.join("; "));
+  const owner = (await file<Stakeholder[]>("stakeholders")).find((x) => x.id === Number(body.owner_id));
+  if (!owner) throw new DemoError(422, "Unknown owner");
+  let meeting: MeetingRow | undefined;
+  if (body.meeting_id) {
+    meeting = (await file<MeetingRow[]>("tech-meetings")).find((x) => x.id === Number(body.meeting_id));
+    if (!meeting) throw new DemoError(422, "Unknown meeting");
+  }
+  const list = await file<GovAction[]>("tech-actions");
+  const at = await stamp();
+  const a: GovAction = {
+    id: Math.max(0, ...list.map((x) => x.id)) + 1, action_ref: `GA-${at.slice(0, 4)}-${String(list.length + 1).padStart(4, "0")}`,
+    source: body.source ?? "Forum", governance_group: body.governance_group, legal_entity: null, title, description: body.description ?? "",
+    owner_id: owner.id, owner: owner.name, owner_title: owner.title, priority: body.priority ?? "Medium", raised_at: at,
+    original_due_date: body.due_date, due_date: body.due_date, status: "Open", closed_at: null, closure_evidence: null, extension_count: 0,
+    escalated_to: null, escalated_at: null, overdue: false, days_overdue: 0, escalation_due: false, meeting_id: meeting?.id ?? null,
+    meeting_ref: meeting?.meeting_ref ?? null, audit_issue_ref: null, resilience_test_ref: null, record_check_code: null,
+    history: [{ date: at, change: "created", by: user, reason: "Raised in the platform (demo session)" }],
+  };
+  refreshState(a, await reportingDate());
+  await syncAction(a);
+  await audit(user, "GOVERNANCE_ACTION_CREATED", "GovernanceAction", a.action_ref, { owner_id: a.owner_id, due: a.due_date }, null);
+  return a;
+}
+
+async function meetingStep(id: number, step: string, user: string): Promise<MeetingDetail> {
+  const details = await file<Record<string, MeetingDetail>>("tech-meeting-details");
+  const d = details[id];
+  if (!d) throw new DemoError(404, "Unknown meeting");
+  const at = await stamp();
+  if (step === "issue-pack") {
+    if (!["Scheduled", "Pack Issued"].includes(d.status)) throw new DemoError(409, "The meeting has already been held");
+    d.pack_version = !d.pack_issued_at ? "v1.0" : `v1.${Number((d.pack_version ?? "v1.0").split(".").at(-1)) + 1}`;
+    d.pack_issued_at = at;
+    d.status = "Pack Issued";
+    d.pack_late_days = businessDaysLate(d.pack_due_date, at);
+  } else if (step === "circulate-minutes") {
+    if (d.status !== "Held") throw new DemoError(409, "Minutes can only be circulated for a held meeting awaiting approval");
+    d.minutes_circulated_at = at;
+  } else {
+    if (d.status !== "Held" || !d.minutes_circulated_at) throw new DemoError(409, "Minutes must be circulated before they can be approved");
+    d.minutes_approved_at = at;
+    d.status = "Minutes Approved";
+  }
+  const pick = ({ status, pack_issued_at, pack_version, pack_late_days, minutes_circulated_at, minutes_approved_at }: MeetingDetail) =>
+    ({ status, pack_issued_at, pack_version, pack_late_days, minutes_circulated_at, minutes_approved_at });
+  const row = (await file<MeetingRow[]>("tech-meetings")).find((x) => x.id === d.id);
+  if (row) Object.assign(row, pick(d));
+  const next = (await file<TechSummary>("tech-summary")).next_meetings.find((x) => x.id === d.id);
+  if (next) Object.assign(next, pick(d));
+  const action = { "issue-pack": "MEETING_PACK_ISSUED", "circulate-minutes": "MINUTES_CIRCULATED", "approve-minutes": "MINUTES_APPROVED" }[step]!;
+  await audit(user, action, "ForumMeeting", d.meeting_ref, {}, null);
+  return d;
+}
+
+/** The overview recounts the action log so demo-session changes show up there too. */
+async function techSummary(): Promise<TechSummary> {
+  const sum = await file<TechSummary>("tech-summary");
+  const acts = await file<GovAction[]>("tech-actions");
+  const asOf = sum.reporting_date;
+  const open = acts.filter((a) => a.status !== "Closed");
+  const since = new Date(Date.parse(asOf + "T00:00:00Z") - 30 * 86400000).toISOString().slice(0, 10);
+  const bySource: Record<string, number> = { Forum: 0, Audit: 0, Resilience: 0, "Record Check": 0, Strategy: 0 };
+  open.forEach((a) => (bySource[a.source] = (bySource[a.source] ?? 0) + 1));
+  sum.actions = {
+    ...sum.actions, open: open.length, overdue: open.filter((a) => a.overdue).length, escalation_due: open.filter((a) => a.escalation_due).length,
+    escalated_open: open.filter((a) => a.escalated_at).length, total: acts.length,
+    closed_30d: acts.filter((a) => a.closed_at && a.closed_at > since && a.closed_at <= (today() > asOf ? today() : asOf)).length,
+    by_source: bySource,
+    by_group: { SE: { open: open.filter((a) => a.governance_group === "SE").length, overdue: open.filter((a) => a.governance_group === "SE" && a.overdue).length },
+      IE: { open: open.filter((a) => a.governance_group === "IE").length, overdue: open.filter((a) => a.governance_group === "IE" && a.overdue).length } },
+  };
+  sum.record_checks.open_follow_ups = open.filter((a) => a.source === "Record Check").length;
+  return sum;
+}
+
+async function techWrite(method: string, path: string, body: any, user: string): Promise<unknown | undefined> {
+  if (method === "POST" && path === "/api/tech/actions") return createAction(body ?? {}, user);
+  let m = path.match(/^\/api\/tech\/actions\/(\d+)$/);
+  if (method === "PATCH" && m) return patchAction(Number(m[1]), body ?? {}, user);
+  m = path.match(/^\/api\/tech\/meetings\/(\d+)\/(issue-pack|circulate-minutes|approve-minutes)$/);
+  if (method === "POST" && m) return meetingStep(Number(m[1]), m[2], user);
+  if (method === "POST" && path === "/api/tech/record-checks/run") {
+    const rc = await file<RecordChecksPayload>("tech-record-checks");
+    const last = rc.runs.at(-1)!;
+    return { as_of: last.as_of, checks: rc.checks.length, records_tested: last.population, exceptions: last.exceptions,
+      follow_ups_created: 0, pass_rate: last.pass_rate, demo: true };
+  }
+  return undefined;
+}
+
+function businessDaysLate(due: string, issued: string): number {
+  // business days from the due date to the issue date (weekends excluded), 0 when on time
+  let d = new Date(due.slice(0, 10) + "T00:00:00Z");
+  const end = new Date(issued.slice(0, 10) + "T00:00:00Z");
+  let n = 0;
+  while (d < end) {
+    d = new Date(d.getTime() + 86400000);
+    const wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6) n++;
+  }
+  return n;
+}
+
 export async function demoRequest<T>(method: string, rawPath: string, body: any, session: { role: string; username: string } | null): Promise<T> {
   const path = rawPath.split("?")[0];
   const user = session?.username ?? "demo";
   if (method === "GET") {
+    if (path === "/api/tech/summary") return (await techSummary()) as T;
     const hit = ROUTES.find(([re]) => re.test(path));
     if (hit) return file(hit[1]);
+    const tm = path.match(/^\/api\/tech\/meetings\/(\d+)$/);
+    if (tm) {
+      const d = (await file<Record<string, MeetingDetail>>("tech-meeting-details"))[tm[1]];
+      if (!d) throw new DemoError(404, "Unknown meeting");
+      return d as T;
+    }
     let m = path.match(/^\/api\/access-requests\/(\d+)$/);
     if (m) return (await file("access-request-details"))[m[1]];
     m = path.match(/^\/api\/assessments\/(\d+)$/);
@@ -141,8 +379,16 @@ export async function demoRequest<T>(method: string, rawPath: string, body: any,
     throw new DemoError(404, `Not available in demo: ${path}`);
   }
 
+  if (method === "POST" && path === "/api/tech/dora/classify") {  // pure calculation: any signed-in role, like the API
+    const { detected_at, classified_at, ...facts } = body ?? {};
+    return { ...classifyResponse(facts, detected_at, classified_at), demo: true } as T;
+  }
   requireWriter(session?.role);
   if (method === "POST" && path === "/api/access-requests/evaluate") return (await evaluateRequest(body, user)) as T;
+  if (path.startsWith("/api/tech/")) {
+    const r = await techWrite(method, path, body, user);
+    if (r !== undefined) return r as T;
+  }
 
   let m = path.match(/^\/api\/rules\/([A-Z0-9-]+)$/);
   if (method === "PATCH" && m) {

@@ -12,7 +12,7 @@ export default function Stakeholders() {
   const rows = people.data.filter((s) => !fn || s.function === fn);
   return (
     <>
-      <PageHead title="Stakeholders & projects" desc="Who owns what: accountable data owners, jurisdiction DPOs and data stewards, control owners and executives, with their live gap and remediation workload, plus the governance programmes in flight." />
+      <PageHead title="Stakeholders & projects" desc="Who owns what: accountable data owners, jurisdiction DPOs and data stewards, control owners, executives and the technology, business, Finance, Product and control-function members of the technology forums, with their live gap, remediation and action workload, plus the governance programmes in flight." />
       <Tabs tabs={["Ownership & workload", "Projects"]} value={tab} onChange={setTab} />
       {tab === "Ownership & workload" ? (
         <Card title="Stakeholders" right={<select value={fn} onChange={(e) => setFn(e.target.value)}><option value="">All functions</option>{uniq(people.data.map((s) => s.function)).map((x) => <option key={x}>{x}</option>)}</select>}>
@@ -21,7 +21,10 @@ export default function Stakeholders() {
             { key: "function", label: "Function" }, { key: "jurisdiction", label: "Jur.", render: (s) => s.jurisdiction ?? "EMEA" },
             { key: "assets_owned", label: "Assets owned", num: true }, { key: "open_gaps", label: "Open gaps", num: true },
             { key: "critical_high", label: "Critical/High", num: true }, { key: "overdue", label: "Overdue", num: true, render: (s) => <span style={{ color: s.overdue ? "#a3191a" : undefined }}>{s.overdue}</span> },
-            { key: "open_tasks", label: "Open tasks", num: true }, { key: "email", label: "Email", render: (s) => <span className="faint">{s.email}</span> },
+            { key: "open_tasks", label: "Open tasks", num: true },
+            { key: "open_actions", label: "Open actions", num: true, render: (s) => String(s.open_actions ?? 0), sort: (s) => s.open_actions ?? 0 },
+            { key: "forums", label: "Forums", render: (s) => <span className="faint mono">{(s.forums ?? []).join(", ") || "—"}</span>, sort: (s) => (s.forums ?? []).length },
+            { key: "email", label: "Email", render: (s) => <span className="faint">{s.email}</span> },
           ]} />
         </Card>
       ) : (
